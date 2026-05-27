@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VocabLearner</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ── Sidebar ──────────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <span class="logo-icon">📚</span>
+      <span class="logo-text">VocabLearner</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="#" class="nav-item active" data-page="dashboard" data-lang="">
+        <span class="nav-icon">🏠</span> Dashboard
+      </a>
+      <a href="#" class="nav-item" data-page="lang" data-lang="en">
+        <span class="nav-icon">🇬🇧</span> Englisch
+      </a>
+      <a href="#" class="nav-item" data-page="lang" data-lang="es">
+        <span class="nav-icon">🇪🇸</span> Spanisch
+      </a>
+    </nav>
+  </aside>
+
+  <!-- ── Main ─────────────────────────────────────────────────────── -->
+  <main class="main-content">
+
+    <!-- DASHBOARD -->
+    <section id="page-dashboard" class="page active">
+      <div class="page-header">
+        <div class="page-header-title">
+          <h1>Dashboard</h1>
+          <p class="subtitle">Willkommen bei VocabLearner</p>
+        </div>
+      </div>
+      <div class="streak-widget" id="streak-widget">
+        <div class="streak-flame">
+          <span class="streak-icon">🔥</span>
+          <span class="streak-count" id="streak-count">0</span>
+          <div class="streak-labels">
+            <span class="streak-days-label">Tage Streak</span>
+          </div>
+        </div>
+        <div class="streak-divider"></div>
+        <div class="streak-today">
+          <div class="streak-today-header">
+            <span class="streak-today-label">Heute</span>
+            <span class="streak-today-text" id="streak-today-text">0 / 50</span>
+          </div>
+          <div class="streak-progress-bar">
+            <div class="streak-progress-fill" id="streak-progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dash-lang-grid">
+        <div class="dash-lang-card" onclick="navigate('lang','en')">
+          <div class="dash-lang-title">🇬🇧 Englisch</div>
+          <div class="dash-lang-stats">
+            <div><span id="stat-en-total">–</span><small>Vokabeln</small></div>
+            <div class="accent"><span id="stat-en-learned">–</span><small>Gelernt</small></div>
+            <div id="stat-en-due-wrap" class="due-stat hidden"><span id="stat-en-due">0</span><small>Fällig</small></div>
+            <div><span id="stat-en-lists">–</span><small>Listen</small></div>
+            <div><span id="stat-en-docs">–</span><small>PDFs</small></div>
+          </div>
+          <div id="review-en-wrap" class="review-due-row hidden" onclick="event.stopPropagation()">
+            <button class="btn btn-review" onclick="startReviewSession('en')">📅 <span id="stat-en-due2">0</span> Vokabeln wiederholen →</button>
+          </div>
+        </div>
+        <div class="dash-lang-card" onclick="navigate('lang','es')">
+          <div class="dash-lang-title">🇪🇸 Spanisch</div>
+          <div class="dash-lang-stats">
+            <div><span id="stat-es-total">–</span><small>Vokabeln</small></div>
+            <div class="accent"><span id="stat-es-learned">–</span><small>Gelernt</small></div>
+            <div id="stat-es-due-wrap" class="due-stat hidden"><span id="stat-es-due">0</span><small>Fällig</small></div>
+            <div><span id="stat-es-lists">–</span><small>Listen</small></div>
+            <div><span id="stat-es-docs">–</span><small>PDFs</small></div>
+          </div>
+          <div id="review-es-wrap" class="review-due-row hidden" onclick="event.stopPropagation()">
+            <button class="btn btn-review" onclick="startReviewSession('es')">📅 <span id="stat-es-due2">0</span> Vokabeln wiederholen →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gelernte Vokabeln -->
+      <div class="learned-overview">
+        <div class="learned-header">
+          <h2>Gelernte Vokabeln</h2>
+          <div class="filter-bar" style="margin-bottom:0">
+            <button class="filter-btn active" onclick="loadLearned('', this)">Alle</button>
+            <button class="filter-btn" onclick="loadLearned('en', this)">🇬🇧 Englisch</button>
+            <button class="filter-btn" onclick="loadLearned('es', this)">🇪🇸 Spanisch</button>
+          </div>
+        </div>
+        <div class="card" style="overflow:hidden;margin-top:.75rem">
+          <table class="vocab-table">
+            <thead>
+              <tr>
+                <th>Wort</th>
+                <th>Übersetzung</th>
+                <th>Liste</th>
+                <th>Richtig</th>
+              </tr>
+            </thead>
+            <tbody id="learned-tbody"></tbody>
+          </table>
+          <div id="learned-empty" class="empty-state hidden">Noch keine Vokabeln als gelernt markiert.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LANGUAGE PAGE (Englisch + Spanisch, shared with tabs) -->
+    <section id="page-lang" class="page">
+      <div class="page-header">
+        <div class="page-header-title">
+          <h1 id="lang-page-title">🇬🇧 Englisch</h1>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="lang-tabs">
+        <button class="lang-tab active" data-tab="lists" onclick="switchTab('lists', this)">📋 Listen</button>
+        <button class="lang-tab" data-tab="pdf" onclick="switchTab('pdf', this)">📄 PDF hochladen</button>
+        <button class="lang-tab" data-tab="quiz" onclick="switchTab('quiz', this)">🎯 Quiz</button>
+      </div>
+
+      <!-- TAB: Listen -->
+      <div id="tab-lists" class="tab-content active">
+        <div class="tab-header">
+          <button class="btn btn-primary" onclick="openCreateList()">+ Neue Liste</button>
+        </div>
+        <div id="lists-grid" class="lists-grid">
+          <div class="empty-state">Noch keine Listen vorhanden.</div>
+        </div>
+      </div>
+
+      <!-- TAB: PDF -->
+      <div id="tab-pdf" class="tab-content">
+        <div id="pdf-step-upload">
+          <div class="pdf-upload-area" id="drop-zone">
+            <input type="file" id="pdf-file-input" accept=".pdf" style="display:none" onchange="uploadAndExtract(this.files[0])" />
+            <div class="drop-content" onclick="document.getElementById('pdf-file-input').click()">
+              <div class="drop-icon">📄</div>
+              <p><strong>PDF hier ablegen</strong> oder klicken zum Auswählen</p>
+              <p class="subtitle">Vokabellisten und Texte werden automatisch erkannt</p>
+            </div>
+            <div id="upload-progress" class="upload-progress hidden">
+              <div class="spinner"></div>
+              <p id="upload-status-text">PDF wird eingelesen...</p>
+            </div>
+          </div>
+        </div>
+        <div id="pdf-step-result" class="hidden">
+          <div class="extract-result-card card">
+            <div class="extract-result-header">
+              <div>
+                <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.25rem">
+                  <span id="result-type-badge" class="mode-badge">📋 Vokabelliste</span>
+                  <h3 id="result-filename" style="font-size:1rem;font-weight:600"></h3>
+                </div>
+                <p id="result-summary" class="subtitle"></p>
+              </div>
+              <button class="btn btn-ghost" onclick="resetPDFPage()">✕ Neue Datei</button>
+            </div>
+            <div class="extract-save-bar">
+              <div class="form-group" style="flex:1;min-width:200px">
+                <label>In Liste speichern</label>
+                <select id="extract-target-list"></select>
+              </div>
+              <div style="display:flex;gap:.5rem;align-items:flex-end">
+                <button class="btn btn-ghost" onclick="selectAllExtracted(true)">Alle wählen</button>
+                <button class="btn btn-ghost" onclick="selectAllExtracted(false)">Keine</button>
+                <button class="btn btn-primary" onclick="addSelectedExtracted()">✓ Hinzufügen</button>
+              </div>
+            </div>
+            <div id="extract-list" class="extract-list"></div>
+          </div>
+        </div>
+        <div style="margin-top:2.5rem">
+          <h3 style="font-size:.9rem;font-weight:600;color:var(--gray-400);margin-bottom:1rem;text-transform:uppercase;letter-spacing:.04em">Frühere Dokumente</h3>
+          <div id="pdf-documents" class="pdf-documents"></div>
+        </div>
+      </div>
+
+      <!-- TAB: Quiz -->
+      <div id="tab-quiz" class="tab-content">
+        <div id="quiz-setup">
+          <div id="quiz-open-sessions"></div>
+          <div id="quiz-debug" style="font-size:.75rem;color:#888;margin-bottom:.5rem;padding:.4rem .6rem;background:#f3f4f6;border-radius:6px;display:none"></div>
+          <div class="quiz-config card">
+            <div class="form-group">
+              <label>Vokabelliste</label>
+              <select id="quiz-list-select"><option value="">– Liste wählen –</option></select>
+            </div>
+            <div class="form-group">
+              <label>Lernmodus</label>
+              <div class="mode-grid">
+                <label class="mode-option">
+                  <input type="radio" name="quiz-mode" value="flashcard" checked />
+                  <div class="mode-card"><span>🃏</span><strong>Karteikarte</strong><small>Karte umdrehen</small></div>
+                </label>
+                <label class="mode-option">
+                  <input type="radio" name="quiz-mode" value="multiple_choice" />
+                  <div class="mode-card"><span>📝</span><strong>Multiple Choice</strong><small>4 Antworten wählen</small></div>
+                </label>
+                <label class="mode-option">
+                  <input type="radio" name="quiz-mode" value="typein" />
+                  <div class="mode-card"><span>⌨️</span><strong>Eingabe</strong><small>Wort eintippen</small></div>
+                </label>
+                <label class="mode-option">
+                  <input type="radio" name="quiz-mode" value="mix" />
+                  <div class="mode-card"><span>🎲</span><strong>Mix</strong><small>Zufälliger Modus</small></div>
+                </label>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Richtung</label>
+              <select id="quiz-direction">
+                <option value="forward">Ausgangssprache → Zielsprache</option>
+                <option value="backward">Zielsprache → Ausgangssprache</option>
+                <option value="random">Zufällig</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="checkbox-label">
+                <input type="checkbox" id="quiz-include-learned" />
+                Bereits gelernte Vokabeln einschließen
+              </label>
+            </div>
+            <button class="btn btn-primary btn-large" onclick="startQuiz(false)">Quiz starten →</button>
+            <p id="quiz-setup-info" class="subtitle" style="margin-top:.75rem"></p>
+          </div>
+        </div>
+        <div id="quiz-running" class="hidden">
+          <div class="quiz-topbar">
+            <button class="btn btn-ghost" onclick="endQuiz()">✕ Beenden</button>
+            <div class="quiz-progress-wrap">
+              <div class="quiz-progress-bar"><div id="quiz-progress-fill" class="quiz-progress-fill"></div></div>
+              <span id="quiz-progress-label">1 / 10</span>
+            </div>
+            <div class="quiz-score">
+              <span class="score-correct" id="score-correct">0 ✓</span>
+              <span class="score-wrong" id="score-wrong">0 ✗</span>
+            </div>
+            <div class="daily-chip" id="daily-chip">
+              <span class="daily-chip-icon">🔥</span>
+              <span id="daily-count-display">0</span><span class="daily-chip-goal">/50</span>
+            </div>
+          </div>
+          <div id="mode-flashcard" class="quiz-mode">
+            <div class="flashcard-scene" onclick="flipCard()">
+              <div class="flashcard" id="flashcard">
+                <div class="flashcard-face flashcard-front">
+                  <div class="card-lang" id="fc-lang-front"></div>
+                  <div class="card-word" id="fc-word"></div>
+                  <div class="card-hint">Klicken zum Umdrehen</div>
+                </div>
+                <div class="flashcard-face flashcard-back">
+                  <div class="card-lang" id="fc-lang-back"></div>
+                  <div class="card-word" id="fc-answer"></div>
+                  <div class="card-hint">Kannte ich das?</div>
+                </div>
+              </div>
+            </div>
+            <div class="fc-buttons hidden" id="fc-buttons">
+              <button class="btn btn-wrong" onclick="fcAnswer(false)">✗ Nein</button>
+              <button class="btn btn-correct" onclick="fcAnswer(true)">✓ Ja</button>
+            </div>
+          </div>
+          <div id="mode-multiple-choice" class="quiz-mode">
+            <div class="mc-question">
+              <div class="card-lang" id="mc-lang"></div>
+              <div class="card-word" id="mc-word"></div>
+            </div>
+            <div class="mc-options" id="mc-options"></div>
+          </div>
+          <div id="mode-typein" class="quiz-mode">
+            <div class="ti-question">
+              <div class="card-lang" id="ti-lang"></div>
+              <div class="card-word" id="ti-word"></div>
+            </div>
+            <div class="ti-input-area">
+              <input type="text" id="ti-input" placeholder="Übersetzung eingeben..." onkeydown="if(event.key==='Enter')checkTypein()" />
+              <button class="btn btn-primary" onclick="checkTypein()">Prüfen</button>
+            </div>
+            <div id="ti-feedback" class="ti-feedback hidden"></div>
+            <button id="ti-next-btn" class="btn btn-secondary hidden" onclick="nextCard()">Weiter →</button>
+          </div>
+        </div>
+        <div id="quiz-results" class="hidden">
+          <div class="results-card card">
+            <div class="results-icon" id="results-icon">🎉</div>
+            <h2 id="results-title">Quiz beendet!</h2>
+            <p id="results-subtitle" class="subtitle" style="text-align:center;margin-bottom:.5rem"></p>
+            <div class="results-stats">
+              <div class="res-stat correct"><span id="res-correct">0</span><small>Richtig</small></div>
+              <div class="res-stat wrong"><span id="res-wrong">0</span><small>Falsch</small></div>
+              <div class="res-stat"><span id="res-pct">0%</span><small>Trefferquote</small></div>
+            </div>
+            <div class="results-actions">
+              <button class="btn btn-secondary" onclick="backToSetup()">Zurück zur Auswahl</button>
+              <button class="btn btn-primary" onclick="startQuiz()">Nochmal</button>
+            </div>
+            <div id="results-word-list" class="results-word-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIST DETAIL -->
+    <section id="page-list-detail" class="page">
+      <div class="page-header">
+        <button class="btn btn-ghost" onclick="navigate('lang', currentLang)">← Zurück</button>
+        <div class="page-header-title">
+          <h1 id="detail-list-name">Liste</h1>
+          <p class="subtitle" id="detail-list-lang"></p>
+        </div>
+        <button class="btn btn-primary" onclick="goToQuizForCurrentList()">🎯 Quiz starten</button>
+      </div>
+      <div class="add-item-form card">
+        <h3>Vokabel hinzufügen</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label id="add-word-label">Wort</label>
+            <input type="text" id="new-word" placeholder="Wort eingeben..." />
+          </div>
+          <div class="form-group">
+            <label id="add-translation-label">Übersetzung</label>
+            <input type="text" id="new-translation" placeholder="Übersetzung eingeben..." />
+          </div>
+          <button class="btn btn-primary btn-add" onclick="addItem()">Hinzufügen</button>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <button class="filter-btn active" data-filter="all" onclick="setFilter('all', this)">Alle</button>
+        <button class="filter-btn" data-filter="unlearned" onclick="setFilter('unlearned', this)">Noch nicht gelernt</button>
+        <button class="filter-btn" data-filter="learned" onclick="setFilter('learned', this)">Gelernt ✓</button>
+        <button class="filter-btn" data-filter="starred" onclick="setFilter('starred', this)">Markiert ★</button>
+        <span class="filter-count" id="filter-count"></span>
+      </div>
+      <div class="card" style="overflow:hidden;">
+        <table class="vocab-table">
+          <thead>
+            <tr>
+              <th id="col-word">Wort</th>
+              <th id="col-translation">Übersetzung</th>
+              <th style="width:48px">★</th>
+              <th style="width:48px">✓</th>
+              <th style="width:48px"></th>
+            </tr>
+          </thead>
+          <tbody id="items-tbody"></tbody>
+        </table>
+        <div id="items-empty" class="empty-state hidden">Keine Vokabeln gefunden.</div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Modal: Neue Liste erstellen -->
+<div id="modal-create-list" class="modal hidden">
+  <div class="modal-box">
+    <h2>Neue Liste erstellen</h2>
+    <div class="form-group">
+      <label>Name der Liste</label>
+      <input type="text" id="new-list-name" placeholder="z.B. Lektion 1, Urlaub..." onkeydown="if(event.key==='Enter')createList()" />
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Ausgangssprache</label>
+        <select id="new-list-from">
+          <option value="en">🇬🇧 Englisch</option>
+          <option value="es">🇪🇸 Spanisch</option>
+          <option value="de">🇩🇪 Deutsch</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Zielsprache</label>
+        <select id="new-list-to">
+          <option value="de">🇩🇪 Deutsch</option>
+          <option value="en">🇬🇧 Englisch</option>
+          <option value="es">🇪🇸 Spanisch</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-create-list')">Abbrechen</button>
+      <button class="btn btn-primary" onclick="createList()">Liste erstellen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast notifications -->
+<div id="toast-container"></div>
+
+<!-- Konfetti -->
+<canvas id="confetti-canvas" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999"></canvas>
+
+<script src="/js/app.js"></script>
+</body>
+</html>
