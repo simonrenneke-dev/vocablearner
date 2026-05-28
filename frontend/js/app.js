@@ -329,20 +329,25 @@ function renderItems() {
     return;
   }
   empty.classList.add("hidden");
-  tbody.innerHTML = items.map(item => `
+  tbody.innerHTML = items.map(item => {
+    const sentenceHtml = item.example_sentence
+      ? `<tr class="example-row"><td colspan="5">
+          <span class="example-sentence">${item.example_sentence.replace(/\[\[(.+?)\]\]/g, '<strong>$1</strong>')}</span>
+          ${item.example_sentence_de ? `<span class="example-de"> — ${esc(item.example_sentence_de)}</span>` : ""}
+         </td></tr>`
+      : "";
+    return `
     <tr id="row-${item.id}" class="${item.learned ? 'learned-row' : ''}">
       <td>${esc(item.word)}</td>
       <td>${esc(item.translation)}</td>
+      <td><button class="icon-btn ${item.starred ? 'active-star' : ''}" onclick="toggleStar(${item.id}, ${item.starred})" title="Markieren">★</button></td>
+      <td><button class="icon-btn ${item.learned ? 'active-check' : ''}" onclick="toggleLearned(${item.id}, ${item.learned})" title="${item.learned ? 'Als ungelernt markieren' : 'Als gelernt markieren'}">✓</button></td>
       <td>
-        <button class="icon-btn ${item.starred ? 'active-star' : ''}" onclick="toggleStar(${item.id}, ${item.starred})" title="Markieren">★</button>
-      </td>
-      <td>
-        <button class="icon-btn ${item.learned ? 'active-check' : ''}" onclick="toggleLearned(${item.id}, ${item.learned})" title="${item.learned ? 'Als ungelernt markieren' : 'Als gelernt markieren'}">✓</button>
-      </td>
-      <td>
+        <button class="icon-btn example-btn${item.example_sentence ? ' has-example' : ''}" onclick="generateExample(${item.id})" title="${item.example_sentence ? 'Beispielsatz neu generieren' : 'Beispielsatz generieren'}">💬</button>
         <button class="icon-btn" onclick="deleteItem(${item.id})" title="Löschen">🗑</button>
       </td>
-    </tr>`).join("");
+    </tr>${sentenceHtml}`;
+  }).join("");
 }
 
 async function addItem() {
@@ -381,6 +386,19 @@ async function deleteItem(id) {
     toast("Gelöscht.", "success");
     await refreshItems();
   } catch (e) { toast("Fehler.", "error"); }
+}
+
+async function generateExample(id) {
+  const btn = document.querySelector(`#row-${id} .example-btn`);
+  if (btn) { btn.textContent = "⏳"; btn.disabled = true; }
+  try {
+    await API.post(`/api/items/${id}/example`, {});
+    toast("Beispielsatz generiert!", "success");
+    await refreshItems();
+  } catch (e) {
+    toast("Fehler beim Generieren: " + e.message, "error");
+    if (btn) { btn.textContent = "💬"; btn.disabled = false; }
+  }
 }
 
 /* ── PDF Upload ───────────────────────────────────────────────────────── */
@@ -819,7 +837,7 @@ async function startQuiz(resume = false) {
   } catch (e) { toast("Fehler: " + e.message, "error"); }
 }
 
-function getEffectiveMode() {
+function getEffectiveMode(item) {
   if (quizMode !== "mix") return quizMode;
   const modes = ["flashcard", "multiple_choice", "typein"];
   return modes[Math.floor(Math.random() * modes.length)];
@@ -838,7 +856,9 @@ function showCard() {
   if (quizIndex >= quizItems.length) { showResults(); return; }
 
   const item = quizItems[quizIndex];
-  const effectiveMode = getEffectiveMode();
+  let effectiveMode = getEffectiveMode(item);
+  // Lückentext nur wenn Beispielsatz vorhanden, sonst auf Karteikarte zurückfallen
+  if (effectiveMode === "cloze" && !item.example_sentence) effectiveMode = "flashcard";
   currentCardMode = effectiveMode;
   const { question, answer, qLang, aLang, answerField } = getDirection(item);
 
@@ -853,6 +873,8 @@ function showCard() {
     showFlashcard(item, question, answer, qLang, aLang);
   } else if (effectiveMode === "multiple_choice") {
     showMultipleChoice(item, question, answer, qLang, answerField);
+  } else if (effectiveMode === "cloze") {
+    showCloze(item);
   } else {
     showTypein(item, question, answer, qLang, aLang);
   }
@@ -962,6 +984,44 @@ function checkTypein() {
 }
 
 function nextCard() { quizIndex++; showCard(); }
+
+/* Cloze */
+function showCloze(item) {
+  document.getElementById("mode-cloze").classList.add("active");
+  const sentenceHtml = item.example_sentence
+    .replace(/\[\[.+?\]\]/g, '<span class="cloze-blank">___</span>');
+  document.getElementById("cloze-sentence").innerHTML = sentenceHtml;
+  document.getElementById("cloze-translation").textContent = item.example_sentence_de || "";
+  const input = document.getElementById("cloze-input");
+  input.value = "";
+  input.disabled = false;
+  document.getElementById("cloze-feedback").classList.add("hidden");
+  document.getElementById("cloze-next-btn").classList.add("hidden");
+  input._answer = (item.example_sentence.match(/\[\[(.+?)\]\]/) || [])[1] || item.word;
+  input._itemId = item.id;
+  setTimeout(() => input.focus(), 50);
+}
+
+function checkCloze() {
+  const input = document.getElementById("cloze-input");
+  const userVal = input.value.trim().toLowerCase();
+  const correct = (input._answer || "").toLowerCase();
+  const isCorrect = userVal === correct;
+  const item = quizItems[quizIndex];
+
+  input.disabled = true;
+  const feedback = document.getElementById("cloze-feedback");
+  feedback.classList.remove("hidden", "correct", "wrong");
+  feedback.classList.add(isCorrect ? "correct" : "wrong");
+  feedback.textContent = isCorrect ? "✓ Richtig!" : `✗ Falsch. Richtig wäre: ${input._answer}`;
+
+  quizSessionResults.push({ id: item.id, word: item.word, translation: item.translation, correct: isCorrect });
+  recordAnswer(input._itemId, isCorrect, "cloze");
+  dailyAnswersToday++; updateDailyProgress();
+  if (isCorrect) quizCorrect++; else quizWrong++;
+  updateScoreDisplay();
+  document.getElementById("cloze-next-btn").classList.remove("hidden");
+}
 
 /* Shared */
 function updateScoreDisplay() {

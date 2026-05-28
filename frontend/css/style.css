@@ -821,3 +821,57 @@ table { border-collapse: collapse; width: 100%; }
   .text-and-add { grid-template-columns: 1fr; }
   .mc-options { grid-template-columns: 1fr; }
 }
+
+/* ── Example Sentences ───────────────────────────────────────────────── */
+.example-row td {
+  padding: .3rem 1rem .5rem 1rem;
+  background: var(--gray-50);
+  border-bottom: 1px solid var(--gray-200);
+}
+.example-sentence {
+  font-size: .85rem;
+  color: var(--gray-700);
+  font-style: italic;
+}
+.example-sentence strong {
+  color: var(--primary-dark);
+  font-style: normal;
+  font-weight: 600;
+}
+.example-de {
+  font-size: .82rem;
+  color: var(--gray-500);
+}
+.example-btn { opacity: .5; transition: opacity .15s; }
+.example-btn:hover { opacity: 1; }
+.example-btn.has-example { opacity: 1; color: var(--primary); }
+
+/* ── Cloze Quiz ──────────────────────────────────────────────────────── */
+.cloze-question {
+  background: var(--white);
+  border-radius: 16px;
+  padding: 2rem 1.5rem;
+  box-shadow: 0 4px 24px rgba(0,0,0,.08);
+  max-width: 480px;
+  margin: 0 auto 1.5rem;
+  text-align: center;
+}
+.cloze-translation {
+  font-size: .9rem;
+  color: var(--gray-500);
+  margin-bottom: 1.25rem;
+}
+.cloze-sentence {
+  font-size: 1.3rem;
+  color: var(--gray-800);
+  line-height: 1.7;
+}
+.cloze-blank {
+  display: inline-block;
+  min-width: 80px;
+  border-bottom: 2.5px solid var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+  letter-spacing: .05em;
+  margin: 0 .2em;
+}

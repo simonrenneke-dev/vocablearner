@@ -74,6 +74,9 @@ def init_db():
         "ALTER TABLE vocabulary_items ADD COLUMN review_interval INTEGER DEFAULT 0",
         "ALTER TABLE vocabulary_items ADD COLUMN ease_factor REAL DEFAULT 2.5",
         "ALTER TABLE vocabulary_items ADD COLUMN next_review TEXT DEFAULT NULL",
+        "ALTER TABLE vocabulary_items ADD COLUMN example_sentence TEXT DEFAULT NULL",
+        "ALTER TABLE vocabulary_items ADD COLUMN example_sentence_de TEXT DEFAULT NULL",
+        "ALTER TABLE vocabulary_items ADD COLUMN correct_cloze INTEGER DEFAULT 0",
     ]:
         try:
             conn.execute(stmt)
@@ -231,7 +234,7 @@ def delete_item(item_id: int):
 
 @app.post("/api/quiz/answer")
 def record_answer(data: AnswerRecord):
-    mode_col = {"flashcard": "correct_flashcard", "multiple_choice": "correct_mc", "typein": "correct_typein"}.get(data.mode or "")
+    mode_col = {"flashcard": "correct_flashcard", "multiple_choice": "correct_mc", "typein": "correct_typein", "cloze": "correct_cloze"}.get(data.mode or "")
     conn = get_db()
     newly_learned = False
 
@@ -243,13 +246,13 @@ def record_answer(data: AnswerRecord):
         conn.execute("UPDATE vocabulary_items SET incorrect_count = incorrect_count + 1 WHERE id = ?", (data.item_id,))
 
     row = conn.execute(
-        "SELECT correct_flashcard, correct_mc, correct_typein, learned, review_interval, ease_factor FROM vocabulary_items WHERE id = ?",
+        "SELECT correct_flashcard, correct_mc, correct_typein, correct_cloze, learned, review_interval, ease_factor FROM vocabulary_items WHERE id = ?",
         (data.item_id,)
     ).fetchone()
 
     if row:
         if data.correct and not row["learned"]:
-            modes_correct = (row["correct_flashcard"] or 0) + (row["correct_mc"] or 0) + (row["correct_typein"] or 0)
+            modes_correct = (row["correct_flashcard"] or 0) + (row["correct_mc"] or 0) + (row["correct_typein"] or 0) + (row["correct_cloze"] or 0)
             if modes_correct >= 2:
                 conn.execute("UPDATE vocabulary_items SET learned = 1 WHERE id = ?", (data.item_id,))
                 newly_learned = True
@@ -281,6 +284,78 @@ def record_answer(data: AnswerRecord):
     conn.commit()
     conn.close()
     return {"ok": True, "learned": newly_learned, "daily_goal_reached": day_count == DAILY_GOAL}
+
+
+# ── Example Sentences ────────────────────────────────────────────────────────
+
+@app.post("/api/items/{item_id}/example")
+def generate_example(item_id: int):
+    api_key = os.getenv("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        raise HTTPException(status_code=400, detail="Kein API-Key konfiguriert.")
+
+    conn = get_db()
+    row = conn.execute(
+        "SELECT word, translation FROM vocabulary_items WHERE id = ?", (item_id,)
+    ).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404)
+
+    word, translation = row["word"], row["translation"]
+    conn.close()
+
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key)
+
+        prompt = f"""Erstelle einen kurzen Beispielsatz für dieses Vokabelpaar:
+Wort: {word}
+Bedeutung: {translation}
+
+Regeln:
+- Schreibe einen natürlichen spanischen Satz (5–12 Wörter)
+- Verwende das Wort exakt so wie es oben steht (keine Konjugation, keine Abwandlung)
+- Markiere das Wort im Satz mit [[doppelten eckigen Klammern]]
+- Zweite Zeile: deutsche Übersetzung des ganzen Satzes
+- Nur diese zwei Zeilen, kein weiterer Text
+
+Format:
+SATZ: <spanischer satz mit [[{word}]]>
+DE: <deutsche übersetzung>"""
+
+        message = client.messages.create(
+            model="claude-haiku-4-5-20251001",
+            max_tokens=150,
+            messages=[{"role": "user", "content": prompt}]
+        )
+
+        raw = message.content[0].text.strip()
+        sentence, sentence_de = "", ""
+        for line in raw.splitlines():
+            line = line.strip()
+            if line.startswith("SATZ:"):
+                sentence = line[5:].strip()
+            elif line.startswith("DE:"):
+                sentence_de = line[3:].strip()
+
+        if not sentence or "[[" not in sentence:
+            raise HTTPException(status_code=500, detail="Beispielsatz konnte nicht generiert werden.")
+
+        conn = get_db()
+        conn.execute(
+            "UPDATE vocabulary_items SET example_sentence = ?, example_sentence_de = ? WHERE id = ?",
+            (sentence, sentence_de, item_id)
+        )
+        conn.commit()
+        conn.close()
+
+        return {"example_sentence": sentence, "example_sentence_de": sentence_de}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ── Quiz ─────────────────────────────────────────────────────────────────────

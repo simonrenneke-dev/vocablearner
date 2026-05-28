@@ -218,6 +218,10 @@
                   <input type="radio" name="quiz-mode" value="mix" />
                   <div class="mode-card"><span>🎲</span><strong>Mix</strong><small>Zufälliger Modus</small></div>
                 </label>
+                <label class="mode-option">
+                  <input type="radio" name="quiz-mode" value="cloze" />
+                  <div class="mode-card"><span>🧩</span><strong>Lückentext</strong><small>Satz vervollständigen</small></div>
+                </label>
               </div>
             </div>
             <div class="form-group">
@@ -293,6 +297,18 @@
             <div id="ti-feedback" class="ti-feedback hidden"></div>
             <button id="ti-next-btn" class="btn btn-secondary hidden" onclick="nextCard()">Weiter →</button>
           </div>
+          <div id="mode-cloze" class="quiz-mode">
+            <div class="cloze-question">
+              <div class="cloze-translation" id="cloze-translation"></div>
+              <div class="cloze-sentence" id="cloze-sentence"></div>
+            </div>
+            <div class="ti-input-area">
+              <input type="text" id="cloze-input" placeholder="Fehlendes Wort eingeben..." onkeydown="if(event.key==='Enter')checkCloze()" />
+              <button class="btn btn-primary" onclick="checkCloze()">Prüfen</button>
+            </div>
+            <div id="cloze-feedback" class="ti-feedback hidden"></div>
+            <button id="cloze-next-btn" class="btn btn-secondary hidden" onclick="nextCard()">Weiter →</button>
+          </div>
         </div>
         <div id="quiz-results" class="hidden">
           <div class="results-card card">
@@ -353,7 +369,7 @@
               <th id="col-translation">Übersetzung</th>
               <th style="width:48px">★</th>
               <th style="width:48px">✓</th>
-              <th style="width:48px"></th>
+              <th style="width:72px"></th>
             </tr>
           </thead>
           <tbody id="items-tbody"></tbody>
