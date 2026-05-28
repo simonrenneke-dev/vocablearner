@@ -891,6 +891,19 @@ function showFlashcard(item, question, answer, qLang, aLang) {
   document.getElementById("fc-lang-back").textContent = LANG[aLang] || aLang || "";
   document.getElementById("fc-answer").textContent = answer;
   document.getElementById("fc-buttons").classList.add("hidden");
+  // Beispielsatz-Button
+  const exBtn = document.getElementById("fc-example-btn");
+  const exBox = document.getElementById("fc-example-box");
+  exBox.style.display = "none";
+  exBox.innerHTML = "";
+  if (item.example_sentence) {
+    exBtn.style.display = "inline-flex";
+    exBtn.textContent = "💬 Beispielsatz";
+    exBtn.dataset.sentence = item.example_sentence;
+    exBtn.dataset.sentenceDe = item.example_sentence_de || "";
+  } else {
+    exBtn.style.display = "none";
+  }
 }
 
 function flipCard() {
@@ -898,6 +911,22 @@ function flipCard() {
   cardFlipped = true;
   document.getElementById("flashcard").classList.add("flipped");
   setTimeout(() => document.getElementById("fc-buttons").classList.remove("hidden"), 350);
+}
+
+function toggleFlashcardExample() {
+  const btn = document.getElementById("fc-example-btn");
+  const box = document.getElementById("fc-example-box");
+  if (box.style.display === "none") {
+    const sentence = btn.dataset.sentence || "";
+    const sentenceDe = btn.dataset.sentenceDe || "";
+    const formatted = sentence.replace(/\[\[(.+?)\]\]/g, '<strong>$1</strong>');
+    box.innerHTML = `<span class="example-sentence">${formatted}</span>${sentenceDe ? `<span class="example-de"> — ${sentenceDe}</span>` : ""}`;
+    box.style.display = "block";
+    btn.textContent = "💬 Verstecken";
+  } else {
+    box.style.display = "none";
+    btn.textContent = "💬 Beispielsatz";
+  }
 }
 
 function fcAnswer(correct) {
