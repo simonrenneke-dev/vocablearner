@@ -795,8 +795,18 @@ async function startQuiz(resume = false) {
   const includeLearned = document.getElementById("quiz-include-learned").checked;
 
   try {
-    const allItems = await API.get(`/api/quiz/${listId}?include_learned=${includeLearned}`);
+    let allItems = await API.get(`/api/quiz/${listId}?include_learned=${includeLearned}`);
     if (!allItems.length) { toast("Keine Vokabeln für das Quiz verfügbar.", "error"); return; }
+
+    // Lückentext-Modus: nur Vokabeln mit Beispielsatz verwenden
+    if (quizMode === "cloze") {
+      const withSentence = allItems.filter(i => i.example_sentence);
+      if (!withSentence.length) {
+        toast("Für den Lückentext-Modus brauchst du erst Beispielsätze. Klick in der Liste auf 💬 bei einigen Vokabeln.", "error");
+        return;
+      }
+      allItems = withSentence;
+    }
 
     const session = resume ? loadQuizSession(listId) : null;
     if (session && session.remainingIds && session.remainingIds.length > 0) {
@@ -891,18 +901,22 @@ function showFlashcard(item, question, answer, qLang, aLang) {
   document.getElementById("fc-lang-back").textContent = LANG[aLang] || aLang || "";
   document.getElementById("fc-answer").textContent = answer;
   document.getElementById("fc-buttons").classList.add("hidden");
-  // Beispielsatz-Button
+  // Beispielsatz-Button — immer sichtbar
   const exBtn = document.getElementById("fc-example-btn");
   const exBox = document.getElementById("fc-example-box");
   exBox.style.display = "none";
   exBox.innerHTML = "";
+  exBtn.style.display = "inline-flex";
+  exBtn.disabled = false;
+  exBtn.dataset.itemId = item.id;
   if (item.example_sentence) {
-    exBtn.style.display = "inline-flex";
     exBtn.textContent = "💬 Beispielsatz";
     exBtn.dataset.sentence = item.example_sentence;
     exBtn.dataset.sentenceDe = item.example_sentence_de || "";
   } else {
-    exBtn.style.display = "none";
+    exBtn.textContent = "💬 Beispielsatz erstellen";
+    exBtn.dataset.sentence = "";
+    exBtn.dataset.sentenceDe = "";
   }
 }
 
@@ -913,20 +927,45 @@ function flipCard() {
   setTimeout(() => document.getElementById("fc-buttons").classList.remove("hidden"), 350);
 }
 
-function toggleFlashcardExample() {
+async function toggleFlashcardExample() {
   const btn = document.getElementById("fc-example-btn");
   const box = document.getElementById("fc-example-box");
-  if (box.style.display === "none") {
-    const sentence = btn.dataset.sentence || "";
-    const sentenceDe = btn.dataset.sentenceDe || "";
-    const formatted = sentence.replace(/\[\[(.+?)\]\]/g, '<strong>$1</strong>');
-    box.innerHTML = `<span class="example-sentence">${formatted}</span>${sentenceDe ? `<span class="example-de"> — ${sentenceDe}</span>` : ""}`;
-    box.style.display = "block";
-    btn.textContent = "💬 Verstecken";
-  } else {
+  // Box ist sichtbar → ausblenden
+  if (box.style.display === "block") {
     box.style.display = "none";
-    btn.textContent = "💬 Beispielsatz";
+    btn.textContent = btn.dataset.sentence ? "💬 Beispielsatz" : "💬 Beispielsatz erstellen";
+    return;
   }
+  // Kein Satz vorhanden → erst generieren
+  if (!btn.dataset.sentence) {
+    const itemId = parseInt(btn.dataset.itemId);
+    btn.disabled = true;
+    btn.textContent = "⏳ Wird generiert...";
+    try {
+      const result = await API.post(`/api/items/${itemId}/example`, {});
+      btn.dataset.sentence = result.example_sentence || "";
+      btn.dataset.sentenceDe = result.example_sentence_de || "";
+      // auch im aktuellen quizItems-Array merken, falls die Karte nochmal kommt
+      const item = quizItems.find(i => i.id === itemId);
+      if (item) {
+        item.example_sentence = result.example_sentence;
+        item.example_sentence_de = result.example_sentence_de;
+      }
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "💬 Beispielsatz erstellen";
+      toast("Fehler beim Generieren: " + e.message, "error");
+      return;
+    }
+    btn.disabled = false;
+  }
+  // Satz anzeigen
+  const sentence = btn.dataset.sentence;
+  const sentenceDe = btn.dataset.sentenceDe;
+  const formatted = sentence.replace(/\[\[(.+?)\]\]/g, '<strong>$1</strong>');
+  box.innerHTML = `<span class="example-sentence">${formatted}</span>${sentenceDe ? `<span class="example-de"> — ${sentenceDe}</span>` : ""}`;
+  box.style.display = "block";
+  btn.textContent = "💬 Verstecken";
 }
 
 function fcAnswer(correct) {
