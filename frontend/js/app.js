@@ -350,7 +350,8 @@ async function addItem() {
   const translation = document.getElementById("new-translation").value.trim();
   if (!word || !translation) { toast("Bitte Wort und Übersetzung eingeben.", "error"); return; }
   try {
-    await API.post("/api/items", { list_id: currentListId, word, translation });
+    const result = await API.post("/api/items", { list_id: currentListId, word, translation });
+    if (result.duplicate) { toast("Diese Vokabel ist bereits in der Liste.", "error"); return; }
     document.getElementById("new-word").value = "";
     document.getElementById("new-translation").value = "";
     document.getElementById("new-word").focus();
@@ -550,14 +551,17 @@ async function addSelectedExtracted() {
   if (!listId) { toast("Bitte eine Liste wählen.", "error"); return; }
   const checkboxes = document.querySelectorAll("#extract-list input[type=checkbox]:checked");
   if (!checkboxes.length) { toast("Keine Vokabeln ausgewählt.", "error"); return; }
-  let added = 0;
+  let added = 0, duplicates = 0;
   for (const cb of checkboxes) {
     try {
-      await API.post("/api/items", { list_id: parseInt(listId), word: cb.dataset.word, translation: cb.dataset.translation });
-      added++;
+      const result = await API.post("/api/items", { list_id: parseInt(listId), word: cb.dataset.word, translation: cb.dataset.translation });
+      result.duplicate ? duplicates++ : added++;
     } catch (e) {}
   }
-  toast(`${added} Vokabeln zur Liste hinzugefügt!`, "success");
+  const msg = duplicates > 0
+    ? `${added} Vokabeln hinzugefügt, ${duplicates} bereits vorhanden.`
+    : `${added} Vokabeln zur Liste hinzugefügt!`;
+  toast(msg, "success");
   resetPDFPage();
   loadDocuments();
 }

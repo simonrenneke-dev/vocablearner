@@ -187,6 +187,13 @@ def add_item(data: ItemCreate):
     if not data.word.strip() or not data.translation.strip():
         raise HTTPException(status_code=400, detail="Wort und Übersetzung dürfen nicht leer sein.")
     conn = get_db()
+    existing = conn.execute(
+        "SELECT id FROM vocabulary_items WHERE list_id = ? AND LOWER(word) = LOWER(?)",
+        (data.list_id, data.word.strip())
+    ).fetchone()
+    if existing:
+        conn.close()
+        return {"duplicate": True, "id": existing["id"]}
     cur = conn.execute(
         "INSERT INTO vocabulary_items (list_id, word, translation) VALUES (?, ?, ?)",
         (data.list_id, data.word.strip(), data.translation.strip())
@@ -194,7 +201,7 @@ def add_item(data: ItemCreate):
     conn.commit()
     new_id = cur.lastrowid
     conn.close()
-    return {"id": new_id, "list_id": data.list_id, "word": data.word, "translation": data.translation, "learned": 0, "starred": 0, "correct_count": 0, "incorrect_count": 0}
+    return {"id": new_id, "list_id": data.list_id, "word": data.word, "translation": data.translation, "learned": 0, "starred": 0, "correct_count": 0, "incorrect_count": 0, "duplicate": False}
 
 
 @app.put("/api/items/{item_id}")
