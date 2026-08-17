@@ -332,7 +332,7 @@ function renderItems() {
   tbody.innerHTML = items.map(item => {
     const sentenceHtml = item.example_sentence
       ? `<tr class="example-row"><td colspan="5">
-          <span class="example-sentence">${item.example_sentence.replace(/\[\[(.+?)\]\]/g, '<strong>$1</strong>')}</span>
+          <span class="example-sentence">${esc(item.example_sentence).replace(/\[\[(.+?)\]\]/g, '<strong>$1</strong>')}</span>
           ${item.example_sentence_de ? `<span class="example-de"> — ${esc(item.example_sentence_de)}</span>` : ""}
          </td></tr>`
       : "";
@@ -984,8 +984,8 @@ async function toggleFlashcardExample() {
   // Satz anzeigen
   const sentence = btn.dataset.sentence;
   const sentenceDe = btn.dataset.sentenceDe;
-  const formatted = sentence.replace(/\[\[(.+?)\]\]/g, '<strong>$1</strong>');
-  box.innerHTML = `<span class="example-sentence">${formatted}</span>${sentenceDe ? `<span class="example-de"> — ${sentenceDe}</span>` : ""}`;
+  const formatted = esc(sentence).replace(/\[\[(.+?)\]\]/g, '<strong>$1</strong>');
+  box.innerHTML = `<span class="example-sentence">${formatted}</span>${sentenceDe ? `<span class="example-de"> — ${esc(sentenceDe)}</span>` : ""}`;
   box.style.display = "block";
   btn.textContent = "💬 Verstecken";
 }
