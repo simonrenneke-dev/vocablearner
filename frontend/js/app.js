@@ -429,16 +429,34 @@ async function loadDocuments() {
       container.innerHTML = '<div class="empty-state">Noch keine PDFs hochgeladen.</div>';
       return;
     }
-    container.innerHTML = docs.map(d => `
-      <div class="pdf-doc-card" onclick="reExtractDoc(${d.id}, '${esc(d.filename)}')">
+    container.innerHTML = "";
+    docs.forEach(d => {
+      const card = document.createElement("div");
+      card.className = "pdf-doc-card";
+      card.innerHTML = `
         <span class="doc-icon">📄</span>
         <div class="doc-info">
           <div class="doc-name">${esc(d.filename)}</div>
           <div class="doc-meta">${d.chars ? Math.round(d.chars / 1000) + " KB Text" : "Kein Text"} · ${new Date(d.uploaded_at).toLocaleDateString("de-DE")}</div>
-        </div>
-        <button class="btn btn-ghost" style="font-size:.8rem;flex-shrink:0" onclick="event.stopPropagation();reExtractDoc(${d.id},'${esc(d.filename)}')">🤖 Nochmal extrahieren</button>
-        <button class="icon-btn" onclick="deleteDoc(event, ${d.id})" title="Löschen">🗑</button>
-      </div>`).join("");
+        </div>`;
+
+      const reExtractBtn = document.createElement("button");
+      reExtractBtn.className = "btn btn-ghost";
+      reExtractBtn.style.cssText = "font-size:.8rem;flex-shrink:0";
+      reExtractBtn.textContent = "🤖 Nochmal extrahieren";
+      reExtractBtn.addEventListener("click", e => { e.stopPropagation(); reExtractDoc(d.id, d.filename); });
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.className = "icon-btn";
+      deleteBtn.title = "Löschen";
+      deleteBtn.textContent = "🗑";
+      deleteBtn.addEventListener("click", e => deleteDoc(e, d.id));
+
+      card.addEventListener("click", () => reExtractDoc(d.id, d.filename));
+      card.appendChild(reExtractBtn);
+      card.appendChild(deleteBtn);
+      container.appendChild(card);
+    });
   } catch (e) { container.innerHTML = ""; }
 }
 
@@ -798,9 +816,9 @@ async function startQuiz(resume = false) {
     let allItems = await API.get(`/api/quiz/${listId}?include_learned=${includeLearned}`);
     if (!allItems.length) { toast("Keine Vokabeln für das Quiz verfügbar.", "error"); return; }
 
-    // Lückentext-Modus: nur Vokabeln mit Beispielsatz verwenden
+    // Lückentext-Modus: nur Vokabeln mit Beispielsatz und [[...]]-Marker verwenden
     if (quizMode === "cloze") {
-      const withSentence = allItems.filter(i => i.example_sentence);
+      const withSentence = allItems.filter(i => i.example_sentence && i.example_sentence.includes('[['));
       if (!withSentence.length) {
         toast("Für den Lückentext-Modus brauchst du erst Beispielsätze. Klick in der Liste auf 💬 bei einigen Vokabeln.", "error");
         return;
@@ -849,7 +867,11 @@ async function startQuiz(resume = false) {
 
 function getEffectiveMode(item) {
   if (quizMode !== "mix") return quizMode;
+  const currentItem = item || quizItems[quizIndex];
   const modes = ["flashcard", "multiple_choice", "typein"];
+  if (currentItem && currentItem.example_sentence && currentItem.example_sentence.includes('[[')) {
+    modes.push("cloze");
+  }
   return modes[Math.floor(Math.random() * modes.length)];
 }
 
@@ -986,23 +1008,39 @@ function showMultipleChoice(item, question, answer, qLang, answerField) {
   document.getElementById("mc-word").textContent = question;
 
   const field = answerField || "translation";
-  const distractors = quizItems
-    .filter(i => i.id !== item.id)
-    .map(i => i[field])
-    .filter(v => v && v !== answer);
-  const shuffled = distractors.sort(() => Math.random() - 0.5);
-  const options = [...shuffled.slice(0, 3), answer].sort(() => Math.random() - 0.5);
+  let options;
+  if (field === "translation" && item.mc_options && item.mc_options.length > 0) {
+    // Backend mc_options contains translations (German) — only valid for forward direction
+    options = item.mc_options.slice();
+  } else {
+    // Backward direction or no mc_options: build distractors from quiz pool using correct field
+    const distractors = quizItems
+      .filter(i => i.id !== item.id)
+      .map(i => i[field])
+      .filter(v => v && v !== answer);
+    const shuffled = distractors.sort(() => Math.random() - 0.5);
+    options = [...shuffled.slice(0, 3), answer].sort(() => Math.random() - 0.5);
+  }
 
   const container = document.getElementById("mc-options");
-  container.innerHTML = options.map(opt => `
-    <button class="mc-btn" onclick="mcAnswer(this, '${esc(opt)}', '${esc(answer)}')">${esc(opt)}</button>
-  `).join("");
+  container.innerHTML = "";
+  options.forEach(opt => {
+    const btn = document.createElement("button");
+    btn.className = "mc-btn";
+    btn.textContent = opt;
+    btn.dataset.opt = opt;
+    btn.dataset.answer = answer;
+    btn.addEventListener("click", function() { mcAnswer(this); });
+    container.appendChild(btn);
+  });
 }
 
-function mcAnswer(btn, chosen, correct) {
+function mcAnswer(btn) {
+  const chosen = btn.dataset.opt;
+  const correct = btn.dataset.answer;
   document.querySelectorAll(".mc-btn").forEach(b => {
     b.disabled = true;
-    if (b.textContent === correct) b.classList.add("correct");
+    if (b.dataset.opt === correct) b.classList.add("correct");
     if (b === btn && chosen !== correct) b.classList.add("wrong");
   });
   const isCorrect = chosen === correct;
@@ -1055,6 +1093,15 @@ function nextCard() { quizIndex++; showCard(); }
 
 /* Cloze */
 function showCloze(item) {
+  // Guard: if no valid [[...]] marker, fall back to flashcard
+  const matchResult = item.example_sentence && item.example_sentence.match(/\[\[(.+?)\]\]/);
+  if (!matchResult) {
+    currentCardMode = "flashcard";
+    const { question, answer, qLang, aLang } = getDirection(item);
+    showFlashcard(item, question, answer, qLang, aLang);
+    return;
+  }
+
   document.getElementById("mode-cloze").classList.add("active");
   const sentenceHtml = item.example_sentence
     .replace(/\[\[.+?\]\]/g, '<span class="cloze-blank">___</span>');
@@ -1065,7 +1112,7 @@ function showCloze(item) {
   input.disabled = false;
   document.getElementById("cloze-feedback").classList.add("hidden");
   document.getElementById("cloze-next-btn").classList.add("hidden");
-  input._answer = (item.example_sentence.match(/\[\[(.+?)\]\]/) || [])[1] || item.word;
+  input._answer = matchResult[1];
   input._itemId = item.id;
   setTimeout(() => input.focus(), 50);
 }

@@ -24,6 +24,7 @@ def get_db():
     conn = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout = 30000")
     return conn
 
@@ -246,7 +247,7 @@ def record_answer(data: AnswerRecord):
         conn.execute("UPDATE vocabulary_items SET incorrect_count = incorrect_count + 1 WHERE id = ?", (data.item_id,))
 
     row = conn.execute(
-        "SELECT correct_flashcard, correct_mc, correct_typein, correct_cloze, learned, review_interval, ease_factor FROM vocabulary_items WHERE id = ?",
+        "SELECT correct_flashcard, correct_mc, correct_typein, correct_cloze, learned, review_interval, ease_factor, correct_count FROM vocabulary_items WHERE id = ?",
         (data.item_id,)
     ).fetchone()
 
@@ -257,19 +258,20 @@ def record_answer(data: AnswerRecord):
                 conn.execute("UPDATE vocabulary_items SET learned = 1 WHERE id = ?", (data.item_id,))
                 newly_learned = True
 
-        interval = row["review_interval"] or 0
-        ease = row["ease_factor"] or 2.5
-        if data.correct:
-            new_interval = 1 if interval <= 0 else (3 if interval == 1 else round(interval * ease))
-            new_ease = ease
-        else:
-            new_interval = 1
-            new_ease = max(1.3, round(ease - 0.2, 2))
-        next_review = (date.today() + timedelta(days=new_interval)).isoformat()
-        conn.execute(
-            "UPDATE vocabulary_items SET review_interval = ?, ease_factor = ?, next_review = ? WHERE id = ?",
-            (new_interval, new_ease, next_review, data.item_id)
-        )
+        if data.correct or (row["correct_count"] or 0) > 0:
+            interval = row["review_interval"] or 0
+            ease = row["ease_factor"] or 2.5
+            if data.correct:
+                new_interval = 1 if interval <= 0 else (3 if interval == 1 else round(interval * ease))
+                new_ease = ease
+            else:
+                new_interval = 1
+                new_ease = max(1.3, round(ease - 0.2, 2))
+            next_review = (date.today() + timedelta(days=new_interval)).isoformat()
+            conn.execute(
+                "UPDATE vocabulary_items SET review_interval = ?, ease_factor = ?, next_review = ? WHERE id = ?",
+                (new_interval, new_ease, next_review, data.item_id)
+            )
 
     conn.execute("""
         INSERT INTO daily_stats (date, answers_count) VALUES (?, 1)
@@ -283,7 +285,7 @@ def record_answer(data: AnswerRecord):
 
     conn.commit()
     conn.close()
-    return {"ok": True, "learned": newly_learned, "daily_goal_reached": day_count == DAILY_GOAL}
+    return {"ok": True, "learned": newly_learned, "daily_goal_reached": day_count >= DAILY_GOAL}
 
 
 # ── Example Sentences ────────────────────────────────────────────────────────
@@ -296,32 +298,43 @@ def generate_example(item_id: int):
 
     conn = get_db()
     row = conn.execute(
-        "SELECT word, translation FROM vocabulary_items WHERE id = ?", (item_id,)
+        """SELECT i.word, i.translation, l.lang_to
+           FROM vocabulary_items i
+           JOIN vocabulary_lists l ON i.list_id = l.id
+           WHERE i.id = ?""", (item_id,)
     ).fetchone()
     if not row:
         conn.close()
         raise HTTPException(status_code=404)
 
-    word, translation = row["word"], row["translation"]
+    word, translation, lang_to = row["word"], row["translation"], row["lang_to"]
     conn.close()
 
     try:
         import anthropic
         client = anthropic.Anthropic(api_key=api_key)
 
+        if lang_to == "en":
+            lang_label = "englischen"
+        elif lang_to == "es":
+            lang_label = "spanischen"
+        else:
+            lang_label = LANG_NAMES.get(lang_to, lang_to) + "en"
+        lang_name = LANG_NAMES.get(lang_to, lang_to)
+
         prompt = f"""Erstelle einen kurzen Beispielsatz für dieses Vokabelpaar:
 Wort: {word}
 Bedeutung: {translation}
 
 Regeln:
-- Schreibe einen natürlichen spanischen Satz (5–12 Wörter)
+- Schreibe einen natürlichen {lang_label} Satz (5–12 Wörter)
 - Verwende das Wort exakt so wie es oben steht (keine Konjugation, keine Abwandlung)
 - Markiere das Wort im Satz mit [[doppelten eckigen Klammern]]
 - Zweite Zeile: deutsche Übersetzung des ganzen Satzes
 - Nur diese zwei Zeilen, kein weiterer Text
 
 Format:
-SATZ: <spanischer satz mit [[{word}]]>
+SATZ: <{lang_name.lower()}er satz mit [[{word}]]>
 DE: <deutsche übersetzung>"""
 
         message = client.messages.create(
@@ -363,10 +376,13 @@ DE: <deutsche übersetzung>"""
 @app.get("/api/quiz/{list_id}")
 def get_quiz_items(list_id: int, include_learned: bool = False):
     conn = get_db()
-    query = "SELECT * FROM vocabulary_items WHERE list_id = ?"
+    query = """SELECT i.*, l.lang_from, l.lang_to
+               FROM vocabulary_items i
+               JOIN vocabulary_lists l ON i.list_id = l.id
+               WHERE i.list_id = ?"""
     params = [list_id]
     if not include_learned:
-        query += " AND learned = 0"
+        query += " AND i.learned = 0"
     rows = conn.execute(query, params).fetchall()
     items = [dict(r) for r in rows]
     random.shuffle(items)
